@@ -1,0 +1,60 @@
+<?xml version="1.0" standalone="no" ?>
+<manifest identifier="WXMJGRJU"
+    xmlns="http://www.imsproject.org/xsd/imscp_rootv1p1p2"
+    xmlns:adlcp="http://www.adlnet.org/xsd/adlcp_rootv1p2"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.imsproject.org/xsd/imscp_rootv1p1p2 imscp_rootv1p1p2.xsd
+                        http://www.imsglobal.org/xsd/imsmd_rootv1p2p1 imsmd_rootv1p2p1.xsd
+                        http://www.adlnet.org/xsd/adlcp_rootv1p2 adlcp_rootv1p2.xsd">
+    <metadata>
+        <schema>ADL SCORM</schema>
+        <schemaversion>1.2</schemaversion>
+        <adlcp:location>metadata.xml</adlcp:location>
+    </metadata>
+    <organizations default="ukgtest1.12">
+        <organization identifier="ukgtest1.12">
+            <title>ukgtest1.12</title>
+            <item identifier="ITEM_1" identifierref="RESOURCE_1">
+                <title>ukgtest1.12</title>
+            </item>
+        </organization>
+    </organizations>
+    <resources>
+        <resource identifier="RESOURCE_1" type="webcontent" adlcp:scormtype="sco" href="index.html">
+            <file href="index.html"/>
+            <file href="css/styles.css"/>
+            <file href="js/api-wrapper.js"/>
+            <file href="js/scorm.js"/>
+            <file href="js/scofunctions.js"/>
+            <file href="slides/slide-01.png"/>
+            <file href="slides/slide-02.png"/>
+            <file href="slides/slide-03.png"/>
+            <file href="slides/slide-04.png"/>
+            <file href="slides/slide-05.png"/>
+            <file href="slides/slide-06.png"/>
+            <file href="slides/slide-07.png"/>
+            <file href="slides/slide-08.png"/>
+            <file href="slides/slide-09.png"/>
+            <file href="slides/slide-10.png"/>
+            <file href="slides/slide-11.png"/>
+            <file href="slides/slide-12.png"/>
+            <file href="slides/slide-13.png"/>
+            <file href="slides/slide-14.png"/>
+            <file href="slides/slide-15.png"/>
+            <file href="slides/slide-16.png"/>
+            <file href="slides/slide-17.png"/>
+            <file href="slides/slide-18.png"/>
+            <file href="slides/slide-19.png"/>
+            <file href="slides/slide-20.png"/>
+            <file href="slides/slide-21.png"/>
+            <file href="slides/slide-22.png"/>
+            <file href="slides/slide-23.png"/>
+            <file href="slides/slide-24.png"/>
+            <file href="slides/slide-25.png"/>
+            <file href="slides/slide-26.png"/>
+            <file href="slides/slide-27.png"/>
+            <file href="slides/slide-28.png"/>
+            <file href="slides/slide-29.png"/>
+        </resource>
+    </resources>
+</manifest>

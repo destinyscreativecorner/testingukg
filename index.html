@@ -1,0 +1,769 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SCORM Course</title>
+    <link rel="stylesheet" href="css/styles.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <!-- Load SCORM API scripts first -->
+    <script src="js/api-wrapper.js"></script>
+    <script src="js/scorm.js"></script>
+    <script>
+        // Global state initialization
+        window.courseState = {
+            currentSlide: 1,
+            totalSlides: parseInt('29', 10),
+            slidesList: [],
+            startTime: null,
+            exitStatus: false,
+            isInitialized: false
+        };
+        window.availableLocales = ['en', 'es', 'fr', 'it', 'pl', 'pt', 'uk'];
+        window.currentLanguage = 'en';
+        window.i18n = {"course":{"contents":"Course Contents","back":"Back","next":"Next","slide":"Slide"}};
+
+        // Initialize slides list structure
+        for (let i = 1; i <= window.courseState.totalSlides; i++) {
+            window.courseState.slidesList.push({
+                number: i,
+                visited: false,
+                completed: false
+            });
+        }
+
+        // SCORM API check and initialization
+        function waitForSCORM(maxAttempts = 10, interval = 100) {
+            console.log('Waiting for SCORM API to become available...');
+            return new Promise((resolve, reject) => {
+                let attempts = 0;
+
+                function tryInitialize() {
+                    if (typeof doLMSInitialize === 'undefined') {
+                        console.log(`SCORM API not found, attempt ${attempts + 1}/${maxAttempts}`);
+                        if (attempts < maxAttempts) {
+                            attempts++;
+                            setTimeout(tryInitialize, interval);
+                        } else {
+                            reject(new Error('SCORM API not found after maximum attempts'));
+                        }
+                        return;
+                    }
+
+                    console.log('SCORM API found, initializing...');
+                    if (!doLMSInitialize()) {
+                        reject(new Error('Failed to initialize SCORM API'));
+                        return;
+                    }
+
+                    console.log('SCORM API initialized successfully');
+                    resolve();
+                }
+
+                // Start checking
+                tryInitialize();
+            });
+        }
+
+        // Translation helper
+        function t(key) {
+            try {
+                if (!window.i18n) {
+                    console.warn('i18n not loaded yet, using key:', key);
+                    return key;
+                }
+                const translation = key.split(".").reduce((obj, k) => obj && obj[k], window.i18n);
+                return translation || key;
+            } catch (e) {
+                console.error('Translation error for key', key, ':', e);
+                return key;
+            }
+        }
+
+        // Preload first slide image to prevent loading issues
+        function preloadFirstSlide() {
+            return new Promise((resolve) => {
+                try {
+                    const img = new Image();
+                    img.onload = () => {
+                        console.log('First slide preloaded successfully');
+                        resolve(true);
+                    };
+                    img.onerror = (error) => {
+                        console.warn('First slide preload failed:', error);
+                        resolve(false); // Don't reject, just resolve with false
+                    };
+                    img.src = `slides/slide-01.png`;
+                } catch (error) {
+                    console.warn('Error preloading first slide:', error);
+                    resolve(false);
+                }
+            });
+        }
+
+        // Load translations (now embedded directly in HTML)
+        async function loadTranslations() {
+            console.log('Using embedded translations for language:', window.currentLanguage);
+            console.log('Available locales:', window.availableLocales);
+            console.log('Embedded translations loaded:', window.i18n);
+            
+            // Translations are already embedded in window.i18n
+            if (!window.i18n || Object.keys(window.i18n).length === 0) {
+                console.warn('No embedded translations found, using fallback');
+                window.i18n = {
+                    course: {
+                        back: "Back",
+                        next: "Next", 
+                        finish: "Finish Course",
+                        contents: "Course Contents",
+                        slide: "Slide",
+                        finishModal: {
+                            title: "Finish Course?",
+                            message: "Are you sure you want to finish the course? Progress will be saved.",
+                            confirm: "Yes, finish",
+                            cancel: "Cancel"
+                        }
+                    }
+                };
+            }
+            
+            updateTranslations();
+        }
+
+        // Update translations in UI
+        function updateTranslations() {
+            try {
+                console.log('Updating translations, i18n available:', !!window.i18n);
+                if (!window.i18n) {
+                    console.warn('Cannot update translations: i18n not loaded');
+                    return;
+                }
+                
+                const elements = document.querySelectorAll("[data-i18n]");
+                console.log(`Found ${elements.length} elements with data-i18n attributes`);
+                
+                elements.forEach((element) => {
+                    const key = element.getAttribute("data-i18n");
+                    if (key) {
+                        const translation = t(key);
+                        console.log(`Updating element with key '${key}' to '${translation}'`);
+                        element.textContent = translation;
+                    }
+                });
+                updateTexts();
+            } catch (e) {
+                console.error('Error updating translations:', e);
+            }
+        }
+
+        function updateTexts() {
+            updateProgressInfo();
+        }
+
+        // Course initialization with SCORM check
+        async function initializeCourse() {
+            if (window.courseState.isInitialized) {
+                console.log('Course already initialized');
+                return;
+            }
+
+            try {
+                // 1. Wait for SCORM API and initialize
+                await waitForSCORM();
+                window.courseState.startTime = new Date().getTime();
+
+                // 2. Load saved progress
+                const savedLocation = doLMSGetValue('cmi.core.lesson_location');
+                if (savedLocation) {
+                    try {
+                        const progress = JSON.parse(savedLocation);
+                        if (progress.slidesList && Array.isArray(progress.slidesList)) {
+                            window.courseState.slidesList = progress.slidesList;
+                        }
+                        if (progress.currentSlide) {
+                            window.courseState.currentSlide = progress.currentSlide;
+                        }
+                    } catch (e) {
+                        console.error('Failed to parse saved progress:', e);
+                    }
+                } else {
+                    // Mark first slide as visited for new sessions
+                    if (window.courseState.slidesList[0]) {
+                        window.courseState.slidesList[0].visited = true;
+                    }
+                    saveProgress();
+                }
+
+                // 3. Initialize SCORM status
+                const status = doLMSGetValue('cmi.core.lesson_status');
+                if (status === 'not attempted' || !status) {
+                    doLMSSetValue('cmi.core.lesson_status', 'incomplete');
+                }
+
+                // 4. Load translations FIRST before UI initialization
+                await loadTranslations();
+
+                // 5. Preload first slide in parallel with other setup
+                const preloadPromise = preloadFirstSlide();
+
+                // 6. Set up event listeners
+                setupEventListeners();
+
+                // 7. Initialize UI 
+                updateSlidesList();
+                updateProgress();
+                
+                // Mark as initialized before loading slide to prevent race condition
+                window.courseState.isInitialized = true;
+                
+                // 8. Wait for preload to complete, then load slide with retry mechanism
+                await preloadPromise;
+                await loadSlideWithRetry(window.courseState.currentSlide);
+                
+                // 9. Force update translations one more time after everything is loaded
+                updateTranslations();
+
+                console.log('Course initialized successfully');
+
+            } catch (error) {
+                console.error('Course initialization error:', error);
+                // Continue without SCORM if necessary
+                try {
+                    await loadTranslations();
+                    const preloadPromise = preloadFirstSlide();
+                    setupEventListeners();
+                    updateSlidesList();
+                    updateProgress();
+                    window.courseState.isInitialized = true;
+                    await preloadPromise;
+                    await loadSlideWithRetry(window.courseState.currentSlide);
+                    
+                    // Force update translations
+                    updateTranslations();
+                } catch (e) {
+                    console.error('Failed to initialize course in offline mode:', e);
+                }
+            }
+        }
+
+        function setupEventListeners() {
+            const toggleBtn = document.getElementById('toggleSidebar');
+            const closeBtn = document.getElementById('closeSidebar');
+            
+            if (toggleBtn) {
+                toggleBtn.addEventListener('click', toggleSidebar);
+            }
+            
+            if (closeBtn) {
+                closeBtn.addEventListener('click', closeSidebar);
+            }
+
+            // Close sidebar when clicking outside
+            document.addEventListener('click', function(e) {
+                const sidebar = document.querySelector('.sidebar');
+                const toggleBtn = document.getElementById('toggleSidebar');
+                if (sidebar && sidebar.classList.contains('open') &&
+                    !sidebar.contains(e.target) && 
+                    !toggleBtn.contains(e.target)) {
+                    closeSidebar();
+                }
+            });
+
+            // Prevent clicks inside sidebar from closing it
+            const sidebar = document.querySelector('.sidebar');
+            if (sidebar) {
+                sidebar.addEventListener('click', function(e) {
+                    e.stopPropagation();
+                });
+            }
+        }
+
+        function saveProgress() {
+            if (!window.courseState.isInitialized) {
+                return;
+            }
+
+            try {
+                const visitedSlides = window.courseState.slidesList
+                    .filter(slide => slide && slide.visited)
+                    .map(slide => slide.number);
+
+                const progressData = {
+                    currentSlide: window.courseState.currentSlide,
+                    visitedSlides: visitedSlides,
+                    totalSlides: window.courseState.totalSlides,
+                    slidesList: window.courseState.slidesList
+                };
+
+                doLMSSetValue("cmi.core.lesson_location", JSON.stringify(progressData));
+
+                // Calculate progress percentage
+                const progress = (visitedSlides.length / window.courseState.totalSlides) * 100;
+                doLMSSetValue("cmi.core.score.raw", progress);
+                doLMSSetValue("cmi.core.score.min", "0");
+                doLMSSetValue("cmi.core.score.max", "100");
+
+                // Update lesson status
+                if (visitedSlides.length === window.courseState.totalSlides) {
+                    doLMSSetValue("cmi.core.lesson_status", "completed");
+                } else {
+                    doLMSSetValue("cmi.core.lesson_status", "incomplete");
+                }
+
+                doLMSCommit();
+            } catch (error) {
+                console.error('Error saving progress:', error);
+            }
+        }
+
+        function updateSlidesList() {
+            const list = document.getElementById('slidesList');
+            if (!list || !window.courseState.slidesList) return;
+
+            try {
+                list.innerHTML = '';
+                
+                window.courseState.slidesList.forEach((slide, index) => {
+                    if (!slide) return;
+
+                    const li = document.createElement('li');
+                    li.className = 'slide-item' + 
+                                 (slide.number === window.courseState.currentSlide ? ' active' : '') +
+                                 (slide.visited ? ' visited' : '');
+                    
+                    li.innerHTML = `
+                        <span class="slide-status">
+                            <i class="fas ${slide.visited ? 'fa-check' : 'fa-circle'}"></i>
+                        </span>
+                        <span class="slide-title">${window.i18n.course?.slide || 'Slide'} ${slide.number}/${window.courseState.totalSlides}</span>
+                    `;
+                    
+                    li.onclick = () => loadSlide(slide.number);
+                    list.appendChild(li);
+                });
+            } catch (error) {
+                console.error('Error updating slides list:', error);
+            }
+        }
+
+        function updateProgress() {
+            try {
+                const visitedCount = (window.courseState.slidesList || [])
+                    .filter(slide => slide && slide.visited).length;
+                const progress = Math.round((visitedCount / window.courseState.totalSlides) * 100);
+                
+                const progressEl = document.getElementById('totalProgress');
+                const progressTextEl = document.getElementById('progressText');
+                
+                if (progressEl) progressEl.style.width = `${progress}%`;
+                if (progressTextEl) progressTextEl.textContent = `${progress}%`;
+            } catch (error) {
+                console.error('Error updating progress:', error);
+            }
+        }
+
+        function updateProgressInfo() {
+            try {
+                const progressInfo = document.getElementById('progressInfo');
+                if (progressInfo && window.i18n.course) {
+                    progressInfo.textContent = `${window.i18n.course.slide || 'Slide'} ${window.courseState.currentSlide}/${window.courseState.totalSlides}`;
+                }
+            } catch (error) {
+                console.error('Error updating progress info:', error);
+            }
+        }
+
+        // Load slide with retry mechanism for better reliability
+        async function loadSlideWithRetry(slideNumber, maxRetries = 3) {
+            for (let attempt = 1; attempt <= maxRetries; attempt++) {
+                try {
+                    console.log(`Loading slide ${slideNumber}, attempt ${attempt}/${maxRetries}`);
+                    const success = await loadSlideAsync(slideNumber);
+                    if (success) {
+                        console.log(`Slide ${slideNumber} loaded successfully on attempt ${attempt}`);
+                        return true;
+                    }
+                } catch (error) {
+                    console.warn(`Attempt ${attempt} failed for slide ${slideNumber}:`, error);
+                }
+                
+                // Wait before retry (exponential backoff)
+                if (attempt < maxRetries) {
+                    const delay = Math.min(1000 * Math.pow(2, attempt - 1), 5000);
+                    console.log(`Retrying slide ${slideNumber} in ${delay}ms...`);
+                    await new Promise(resolve => setTimeout(resolve, delay));
+                }
+            }
+            
+            console.error(`Failed to load slide ${slideNumber} after ${maxRetries} attempts`);
+            return false;
+        }
+
+        // Async version of loadSlide that returns a promise
+        function loadSlideAsync(slideNumber) {
+            return new Promise((resolve, reject) => {
+                try {
+                    if (slideNumber < 1 || slideNumber > window.courseState.totalSlides) {
+                        console.error('Invalid slide number:', slideNumber);
+                        reject(new Error(`Invalid slide number: ${slideNumber}`));
+                        return;
+                    }
+
+                    window.courseState.currentSlide = slideNumber;
+                    const slideIndex = slideNumber - 1;
+
+                    // Update slide image with proper error handling
+                    const img = document.getElementById('slideImage');
+                    if (img) {
+                        // Set up image load handlers before changing src
+                        const onLoad = () => {
+                            img.removeEventListener('load', onLoad);
+                            img.removeEventListener('error', onError);
+                            
+                            // Update alt text with proper translations
+                            img.alt = window.i18n.course ? 
+                                `${window.i18n.course.slide} ${slideNumber}` : 
+                                `Slide ${slideNumber}`;
+                            
+                            console.log(`Image loaded successfully for slide ${slideNumber}`);
+                            resolve(true);
+                        };
+                        
+                        const onError = (error) => {
+                            img.removeEventListener('load', onLoad);
+                            img.removeEventListener('error', onError);
+                            console.error(`Failed to load image for slide ${slideNumber}:`, error);
+                            reject(new Error(`Image load failed for slide ${slideNumber}`));
+                        };
+                        
+                        img.addEventListener('load', onLoad);
+                        img.addEventListener('error', onError);
+                        
+                        // Start loading the image
+                        img.src = `slides/slide-${String(slideNumber).padStart(2, '0')}.png`;
+                    } else {
+                        reject(new Error('Slide image element not found'));
+                        return;
+                    }
+                    
+                    // Mark slide as visited if it exists
+                    if (window.courseState.slidesList[slideIndex]) {
+                        window.courseState.slidesList[slideIndex].visited = true;
+                    }
+                    
+                    // Update UI
+                    updateSlidesList();
+                    updateProgress();
+                    updateProgressInfo();
+                    updateNavButtons();
+                    
+                    // Ensure translations are updated
+                    updateTranslations();
+                    
+                    // Save progress
+                    saveProgress();
+                    
+                } catch (error) {
+                    console.error('Error in loadSlideAsync:', error);
+                    reject(error);
+                }
+            });
+        }
+
+        function loadSlide(slideNumber) {
+            if (!window.courseState.isInitialized) {
+                console.log('Course not initialized yet, slide load deferred');
+                return;
+            }
+
+            try {
+                if (slideNumber < 1 || slideNumber > window.courseState.totalSlides) {
+                    console.error('Invalid slide number:', slideNumber);
+                    return;
+                }
+
+                window.courseState.currentSlide = slideNumber;
+                const slideIndex = slideNumber - 1;
+
+                // Update slide image
+                const img = document.getElementById('slideImage');
+                if (img) {
+                    img.src = `slides/slide-${String(slideNumber).padStart(2, '0')}.png`;
+                    img.alt = window.i18n.course ? 
+                        `${window.i18n.course.slide} ${slideNumber}` : 
+                        `Slide ${slideNumber}`;
+                }
+                
+                // Mark slide as visited if it exists
+                if (window.courseState.slidesList[slideIndex]) {
+                    window.courseState.slidesList[slideIndex].visited = true;
+                }
+                
+                // Update UI
+                updateSlidesList();
+                updateProgress();
+                updateProgressInfo();
+                updateNavButtons();
+                
+                // Ensure translations are updated after slide load
+                updateTranslations();
+
+                // Save progress
+                saveProgress();
+
+                // Auto-complete course when last slide is loaded
+                if (slideNumber === window.courseState.totalSlides) {
+                    console.log('Last slide reached - auto-completing course in 500ms...');
+                    setTimeout(() => {
+                        confirmFinish();
+                    }, 500); // Small delay to let user see the last slide
+                }
+            } catch (error) {
+                console.error('Error loading slide:', error);
+            }
+        }
+
+        function updateNavButtons() {
+            try {
+                const prevBtn = document.getElementById('prevBtn');
+                const nextBtn = document.getElementById('nextBtn');
+
+                if (prevBtn) {
+                    prevBtn.disabled = window.courseState.currentSlide === 1;
+                }
+
+                if (nextBtn) {
+                    // Hide next button on last slide (course will auto-complete)
+                    if (window.courseState.currentSlide === window.courseState.totalSlides) {
+                        nextBtn.style.display = 'none';
+                    } else {
+                        nextBtn.style.display = 'flex';
+                    }
+                }
+            } catch (error) {
+                console.error('Error updating nav buttons:', error);
+            }
+        }
+
+        function toggleSidebar(event) {
+            try {
+                if (event) {
+                    event.stopPropagation();
+                }
+                const sidebar = document.querySelector('.sidebar');
+                if (sidebar) {
+                    sidebar.classList.toggle('open');
+                }
+            } catch (error) {
+                console.error('Error toggling sidebar:', error);
+            }
+        }
+
+        function closeSidebar(event) {
+            try {
+                if (event) {
+                    event.stopPropagation();
+                }
+                const sidebar = document.querySelector('.sidebar');
+                if (sidebar && sidebar.classList.contains('open')) {
+                    sidebar.classList.remove('open');
+                }
+            } catch (error) {
+                console.error('Error closing sidebar:', error);
+            }
+        }
+
+        function doBack() {
+            if (window.courseState.currentSlide > 1) {
+                loadSlide(window.courseState.currentSlide - 1);
+            }
+        }
+
+        function doContinue() {
+            if (window.courseState.currentSlide < window.courseState.totalSlides) {
+                loadSlide(window.courseState.currentSlide + 1);
+            }
+        }
+
+        // Helper function to check SCORM errors
+        function checkSCORMError() {
+            const errorCode = doLMSGetLastError();
+            if (errorCode !== "0" && errorCode !== "") {
+                const errorString = doLMSGetErrorString(errorCode);
+                const diagnostic = doLMSGetDiagnostic(errorCode);
+                console.error('SCORM Error:', {
+                    code: errorCode,
+                    message: errorString,
+                    diagnostic: diagnostic
+                });
+                return errorString;
+            }
+            return null;
+        }
+
+        function confirmFinish() {
+            try {
+                console.log('=== Starting SCORM Course Completion ===');
+
+                // Mark all slides as visited
+                window.courseState.slidesList.forEach(slide => {
+                    if (slide) slide.visited = true;
+                });
+
+                // Clear exit flag
+                console.log('1. Clearing exit flag...');
+                doLMSSetValue('cmi.core.exit', '');
+
+                // Update SCORM data
+                console.log('2. Setting lesson_status to "completed"...');
+                const statusSet = doLMSSetValue('cmi.core.lesson_status', 'completed');
+                const statusError = checkSCORMError();
+                console.log('   Result:', statusSet, statusError || 'OK');
+
+                console.log('3. Setting score to 100...');
+                const scoreSet = doLMSSetValue('cmi.core.score.raw', '100');
+                const scoreError = checkSCORMError();
+                console.log('   Result:', scoreSet, scoreError || 'OK');
+
+                // Calculate session time
+                const endTime = new Date().getTime();
+                const sessionTime = formatTime((endTime - window.courseState.startTime) / 1000);
+
+                console.log('4. Setting session_time:', sessionTime);
+                const timeSet = doLMSSetValue('cmi.core.session_time', sessionTime);
+                const timeError = checkSCORMError();
+                console.log('   Result:', timeSet, timeError || 'OK');
+
+                // Save all changes to LMS
+                console.log('5. Committing data to LMS...');
+                const commitResult = doLMSCommit();
+                const commitError = checkSCORMError();
+                console.log('   Result:', commitResult, commitError || 'OK');
+
+                console.log('6. Finishing SCORM session...');
+                const finishResult = doLMSFinish();
+                const finishError = checkSCORMError();
+                console.log('   Result:', finishResult, finishError || 'OK');
+
+                // Set exit flag to prevent doUnload from running again
+                window.courseState.exitStatus = true;
+
+                console.log('=== SCORM Course Completion Successful ===');
+                console.log('Waiting 1 second before closing window to ensure LMS saves data...');
+
+                // CRITICAL FIX: Add delay before closing window
+                // This allows the LMS time to process and save the asynchronous SCORM data
+                setTimeout(() => {
+                    console.log('Closing window...');
+                    window.close();
+                }, 1000); // 1 second delay
+
+            } catch (error) {
+                console.error('Error confirming finish:', error);
+            }
+        }
+
+        function formatTime(seconds) {
+            try {
+                const hours = Math.floor(seconds / 3600);
+                const minutes = Math.floor((seconds % 3600) / 60);
+                const secs = Math.floor(seconds % 60);
+                const centiseconds = Math.floor((seconds % 1) * 100);
+
+                // SCORM 1.2 CMITimespan format: HHHH:MM:SS.SS
+                // Hours: minimum 2 digits, maximum 4 digits
+                // Minutes: exactly 2 digits
+                // Seconds: 2 digits + optional decimal (1-2 digits)
+                const hoursStr = hours.toString().padStart(2, '0');
+                const minutesStr = minutes.toString().padStart(2, '0');
+                const secsStr = secs.toString().padStart(2, '0');
+
+                // Add centiseconds for precision if present
+                if (centiseconds > 0) {
+                    const csStr = centiseconds.toString().padStart(2, '0');
+                    return `${hoursStr}:${minutesStr}:${secsStr}.${csStr}`;
+                }
+
+                return `${hoursStr}:${minutesStr}:${secsStr}`;
+            } catch (error) {
+                console.error('Error formatting time:', error);
+                return '00:00:00';
+            }
+        }
+
+        function doUnload() {
+            if (!window.courseState.exitStatus && window.courseState.isInitialized) {
+                try {
+                    saveProgress();
+                    const endTime = new Date().getTime();
+                    const sessionTime = formatTime((endTime - window.courseState.startTime) / 1000);
+                    doLMSSetValue("cmi.core.session_time", sessionTime);
+                    doLMSCommit();
+                    doLMSFinish();
+                    window.courseState.exitStatus = true;
+                } catch (error) {
+                    console.error('Error during unload:', error);
+                }
+            }
+        }
+
+        // Initialize course when DOM is fully loaded
+        window.addEventListener('load', function() {
+            console.log('Window loaded, initializing course...');
+            initializeCourse().catch(error => {
+                console.error('Failed to initialize course:', error);
+            });
+        });
+
+        // Handle unload events
+        window.onbeforeunload = doUnload;
+        window.onunload = doUnload;
+    </script>
+</head>
+<body>
+    <div class="course-container">
+        <!-- Sidebar -->
+        <div class="sidebar">
+            <div class="sidebar-header">
+                <h3 id="courseContents" data-i18n="course.contents"></h3>
+                <button class="close-sidebar" id="closeSidebar">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            <div class="sidebar-content">
+                <div class="course-progress">
+                    <div class="progress-bar">
+                        <div class="progress-fill" id="totalProgress"></div>
+                    </div>
+                    <span class="progress-text" id="progressText">0%</span>
+                </div>
+                <ul class="slides-list" id="slidesList"></ul>
+            </div>
+        </div>
+
+        <!-- Main Content -->
+        <div class="main-content">
+            <div class="content">
+                <img id="slideImage" src="" alt="" class="slide-image">
+            </div>
+
+            <footer>
+                <div class="navigation">
+                    <div class="progress-info" id="progressInfo"></div>
+                    <div class="nav-buttons">
+                        <button id="prevBtn" class="nav-button" onclick="doBack()">
+                            <i class="fas fa-chevron-left"></i> <span id="backText" data-i18n="course.back"></span>
+                        </button>
+                        <button id="nextBtn" class="nav-button" onclick="doContinue()">
+                            <span id="nextText" data-i18n="course.next"></span> <i class="fas fa-chevron-right"></i>
+                        </button>
+                    </div>
+                    <button id="toggleSidebar" class="menu-button">
+                        <i class="fas fa-angle-double-left"></i>
+                    </button>
+                </div>
+            </footer>
+        </div>
+    </div>
+</body>
+</html>

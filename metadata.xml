@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<lom xmlns="http://www.imsglobal.org/xsd/imsmd_rootv1p2p1"
+     xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+     xsi:schemaLocation="http://www.imsglobal.org/xsd/imsmd_rootv1p2p1 imsmd_rootv1p2p1.xsd">
+    <general>
+        <title>
+            <langstring xml:lang="${language}">${courseTitle}</langstring>
+        </title>
+        <language>${language}</language>
+        <description>
+            <langstring xml:lang="${language}">${courseDescription}</langstring>
+        </description>
+        <structure>
+            <source>
+                <langstring xml:lang="x-none">LOMv1.0</langstring>
+            </source>
+            <value>
+                <langstring xml:lang="x-none">Linear</langstring>
+            </value>
+        </structure>
+    </general>
+    <lifecycle>
+        <version>
+            <langstring xml:lang="x-none">1.0</langstring>
+        </version>
+        <status>
+            <source>
+                <langstring xml:lang="x-none">LOMv1.0</langstring>
+            </source>
+            <value>
+                <langstring xml:lang="x-none">Final</langstring>
+            </value>
+        </status>
+    </lifecycle>
+    <technical>
+        <format>text/html</format>
+        <requirement>
+            <type>
+                <source>
+                    <langstring xml:lang="x-none">LOMv1.0</langstring>
+                </source>
+                <value>
+                    <langstring xml:lang="x-none">Browser</langstring>
+                </value>
+            </type>
+        </requirement>
+    </technical>
+    <educational>
+        <learningresourcetype>
+            <source>
+                <langstring xml:lang="x-none">LOMv1.0</langstring>
+            </source>
+            <value>
+                <langstring xml:lang="x-none">Slide Presentation</langstring>
+            </value>
+        </learningresourcetype>
+        <interactivitytype>
+            <source>
+                <langstring xml:lang="x-none">LOMv1.0</langstring>
+            </source>
+            <value>
+                <langstring xml:lang="x-none">Expositive</langstring>
+            </value>
+        </interactivitytype>
+    </educational>
+    <rights>
+        <copyrightandotherrestrictions>
+            <source>
+                <langstring xml:lang="x-none">LOMv1.0</langstring>
+            </source>
+            <value>
+                <langstring xml:lang="x-none">yes</langstring>
+            </value>
+        </copyrightandotherrestrictions>
+        <description>
+            <langstring xml:lang="${language}">${copyright}</langstring>
+        </description>
+    </rights>
+</lom>
